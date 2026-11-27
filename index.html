@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Vikipedi verileriyle film ve dizi keşfet: ara, türe göre filtrele, favorilerine ekle.">
+<title>CineWiki — Film & Dizi Keşfet</title>
+<style>
+  :root {
+    --text:#f2f2f7; --muted:#c3c5d4; --red:#e50914; --pink:#ff2d95;
+    --glass:rgba(12,8,14,.72); --line:rgba(255,255,255,.1);
+    --grad:linear-gradient(90deg,#e50914,#ff2d95);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body {
+    color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    display:flex; flex-direction:column;
+    background:linear-gradient(120deg,#000,#2b0006,#c4070f,#ff2d95,#ff7ac8,#c4070f,#14040a,#000);
+    background-size:400% 400%; background-attachment:fixed;
+    animation:bgShift 22s ease-in-out infinite;
+  }
+  @keyframes bgShift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+  @media (prefers-reduced-motion:reduce) { body { animation:none; } * { transition:none !important; } }
+  :focus-visible { outline:2px solid #fff; outline-offset:2px; }
+  button { font-family:inherit; }
+
+  /* ---------- Navbar ---------- */
+  .nav { position:sticky; top:0; z-index:20; background:rgba(8,4,10,.78); backdrop-filter:blur(14px); border-bottom:1px solid var(--line); }
+  .nav-inner { max-width:1240px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .logo { font-weight:800; font-size:1.4rem; letter-spacing:1px; user-select:none; }
+  .logo span { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .menu { display:flex; gap:6px; }
+  .menu button { background:none; border:none; color:var(--muted); padding:8px 14px; border-radius:999px; cursor:pointer; font-size:.95rem; transition:.15s; }
+  .menu button:hover { color:#fff; background:rgba(255,255,255,.08); }
+  .menu button.active { color:#fff; background:var(--grad); }
+  .count { background:rgba(255,255,255,.22); border-radius:999px; padding:1px 7px; font-size:.75rem; margin-left:4px; }
+  .search { margin-left:auto; display:flex; gap:8px; flex:1; max-width:380px; min-width:200px; }
+  .search input { flex:1; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:rgba(255,255,255,.07); color:var(--text); font-size:.95rem; }
+  .search input::placeholder { color:#9b9db0; }
+  .search button { background:var(--grad); border:none; color:#fff; padding:0 16px; border-radius:10px; cursor:pointer; font-weight:600; }
+
+  main { flex:1; width:100%; max-width:1240px; margin:0 auto; padding:0 20px; }
+
+  /* ---------- Hero ---------- */
+  .hero { margin:24px 0 8px; border-radius:18px; overflow:hidden; display:flex; align-items:stretch; background:var(--glass); backdrop-filter:blur(10px); border:1px solid var(--line); min-height:300px; }
+  .hero-text { flex:1; padding:34px 34px; display:flex; flex-direction:column; justify-content:center; gap:12px; }
+  .hero-tag { align-self:flex-start; background:rgba(255,45,149,.2); color:#ffd1e8; font-size:.75rem; letter-spacing:1.5px; text-transform:uppercase; padding:5px 12px; border-radius:999px; }
+  .hero h2 { font-size:clamp(1.6rem,4vw,2.6rem); line-height:1.1; }
+  .hero p { color:var(--muted); line-height:1.6; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; max-width:60ch; }
+  .hero-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .btn { border:none; border-radius:10px; padding:11px 20px; cursor:pointer; font-size:.95rem; font-weight:600; transition:.15s; }
+  .btn.primary { background:var(--grad); color:#fff; }
+  .btn.primary:hover { filter:brightness(1.1); transform:translateY(-1px); }
+  .btn.ghost { background:rgba(255,255,255,.1); color:#fff; border:1px solid var(--line); }
+  .btn.ghost:hover { background:rgba(255,255,255,.18); }
+  .hero-img { width:230px; flex-shrink:0; background-size:cover; background-position:center; }
+
+  /* ---------- Filtreler ---------- */
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:22px 0 6px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:var(--glass); color:var(--muted); border:1px solid var(--line); padding:7px 15px; border-radius:999px; cursor:pointer; font-size:.88rem; transition:.15s; }
+  .chip:hover { color:#fff; border-color:rgba(255,255,255,.35); }
+  .chip.active { background:var(--grad); color:#fff; border-color:transparent; }
+  select { background:var(--glass); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:.88rem; }
+  select option { background:#1a0a12; }
+  .section-title { display:flex; align-items:baseline; gap:10px; margin:14px 0 4px; }
+  .section-title h3 { font-size:1.25rem; }
+  #status { color:var(--muted); font-size:.9rem; text-shadow:0 1px 8px rgba(0,0,0,.6); }
+
+  /* ---------- Grid & kartlar ---------- */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(176px,1fr)); gap:20px; padding:14px 0 26px; }
+  .card { position:relative; background:var(--glass); backdrop-filter:blur(8px); border:1px solid var(--line); border-radius:14px; overflow:hidden; cursor:pointer; transition:transform .18s, box-shadow .18s; text-align:left; color:inherit; padding:0; }
+  .card:hover, .card:focus-visible { transform:translateY(-5px); box-shadow:0 14px 32px rgba(255,45,149,.45); }
+  .card img { width:100%; aspect-ratio:2/3; object-fit:cover; display:block; background:#241823; }
+  .card .info { padding:11px 13px 15px; }
+  .card .title { font-weight:600; font-size:.95rem; line-height:1.25; margin-bottom:4px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .card .meta { color:var(--muted); font-size:.8rem; }
+  .fav-btn { position:absolute; top:8px; right:8px; width:34px; height:34px; border-radius:50%; border:none; background:rgba(0,0,0,.6); color:#fff; font-size:1.05rem; cursor:pointer; display:grid; place-items:center; transition:.15s; }
+  .fav-btn:hover { background:rgba(0,0,0,.85); transform:scale(1.1); }
+  .fav-btn.on { background:var(--grad); }
+
+  /* Skeleton */
+  .skel { border-radius:14px; background:var(--glass); border:1px solid var(--line); overflow:hidden; }
+  .skel .p { aspect-ratio:2/3; background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.12),rgba(255,255,255,.04)); background-size:200% 100%; animation:shimmer 1.3s infinite; }
+  .skel .l { height:12px; margin:12px; border-radius:6px; background:rgba(255,255,255,.08); }
+  .skel .l.s { width:55%; }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  .more-wrap { text-align:center; padding:4px 0 40px; }
+  .empty { text-align:center; color:var(--muted); padding:50px 10px; grid-column:1/-1; }
+  .empty .btn { margin-top:14px; }
+
+  /* ---------- Modal ---------- */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.8); display:none; align-items:center; justify-content:center; padding:16px; z-index:50; }
+  .overlay.open { display:flex; }
+  .modal { background:rgba(20,8,16,.97); border:1px solid rgba(255,45,149,.35); border-radius:16px; max-width:800px; width:100%; max-height:90vh; overflow:auto; display:flex; gap:24px; padding:24px; position:relative; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .modal img { width:230px; border-radius:12px; align-self:flex-start; flex-shrink:0; }
+  .modal h2 { margin-bottom:10px; padding-right:34px; line-height:1.15; }
+  .modal p { color:var(--muted); line-height:1.65; margin:12px 0 16px; white-space:pre-line; }
+  .badge { display:inline-block; background:rgba(255,45,149,.2); padding:4px 11px; border-radius:999px; font-size:.78rem; margin:0 6px 6px 0; }
+  .modal-actions { display:flex; gap:10px; flex-wrap:wrap; }
+  .modal-actions a { text-decoration:none; display:inline-block; }
+  .close { position:absolute; top:12px; right:14px; background:none; border:none; color:var(--text); font-size:1.9rem; cursor:pointer; line-height:1; }
+
+  /* Toast */
+  .toast { position:fixed; bottom:24px; left:50%; transform:translate(-50%,30px); background:rgba(20,8,16,.95); border:1px solid rgba(255,45,149,.45); padding:11px 20px; border-radius:999px; opacity:0; pointer-events:none; transition:.25s; z-index:60; font-size:.9rem; }
+  .toast.show { opacity:1; transform:translate(-50%,0); }
+
+  footer { text-align:center; color:var(--muted); font-size:.8rem; padding:22px 16px 28px; border-top:1px solid var(--line); background:rgba(8,4,10,.6); }
+  footer a { color:#ffd1e8; }
+
+  @media (max-width:700px) {
+    .hero { flex-direction:column-reverse; }
+    .hero-img { width:100%; height:200px; }
+    .hero-text { padding:22px; }
+    .modal { flex-direction:column; padding:20px; }
+    .modal img { width:150px; }
+    .search { max-width:none; order:3; flex-basis:100%; margin-left:0; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="logo">CINE<span>WIKI</span></div>
+    <div class="menu" role="tablist" aria-label="Kategori">
+      <button data-view="dizi" class="active" role="tab">Diziler</button>
+      <button data-view="film" role="tab">Filmler</button>
+      <button data-view="fav" role="tab">Favorilerim<span class="count" id="favCount">0</span></button>
+    </div>
+    <form class="search" id="searchForm" role="search">
+      <input id="q" type="search" placeholder="Film veya dizi ara..." aria-label="Ara" autocomplete="off">
+      <button type="submit">Ara</button>
+    </form>
+  </div>
+</nav>
+
+<main>
+  <section id="heroSlot"></section>
+
+  <div class="toolbar" id="toolbar">
+    <div class="chips" id="chips" role="group" aria-label="Türler"></div>
+    <select id="sort" aria-label="Sırala">
+      <option value="rel">Alaka düzeyi</option>
+      <option value="az">A → Z</option>
+      <option value="za">Z → A</option>
+    </select>
+  </div>
+
+  <div class="section-title"><h3 id="sectionTitle">Popüler</h3><span id="status"></span></div>
+  <div class="grid" id="results" aria-live="polite"></div>
+  <div class="more-wrap"><button class="btn ghost" id="moreBtn" hidden>Daha fazla yükle</button></div>
+</main>
+
+<footer>
+  Veriler <a href="https://tr.wikipedia.org" target="_blank" rel="noopener">Vikipedi</a> API'sinden alınmıştır (CC BY-SA lisansı).
+  Ücretsiz API, anahtar gerektirmez.
+</footer>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Detay"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  // ---------- Ayarlar ----------
+  const GENRES = [
+    { label:"Tümü", term:"" },
+    { label:"Aksiyon", term:"aksiyon" },
+    { label:"Komedi", term:"komedi" },
+    { label:"Dram", term:"dram" },
+    { label:"Bilim Kurgu", term:"bilim kurgu" },
+    { label:"Korku", term:"korku" },
+    { label:"Romantik", term:"romantik" },
+    { label:"Animasyon", term:"animasyon" },
+    { label:"Suç", term:"suç polisiye" },
+    { label:"Fantastik", term:"fantastik" },
+    { label:"Türk", term:"Türk yapımı" }
+  ];
+  const NO_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><rect width="100%" height="100%" fill="#241823"/><text x="50%" y="50%" fill="#8a7a88" font-size="20" text-anchor="middle" font-family="sans-serif">Görsel yok</text></svg>');
+  const PAGE = 20;
+
+  // ---------- Durum ----------
+  const state = { view:"dizi", genre:0, query:"", offset:0, items:[], loading:false, hasMore:false, token:0 };
+  let favs = loadFavs();
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const results = $("results"), statusEl = $("status"), moreBtn = $("moreBtn");
+  const overlay = $("overlay"), modal = $("modal"), heroSlot = $("heroSlot");
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // ---------- Favoriler (localStorage) ----------
+  function loadFavs() { try { return JSON.parse(localStorage.getItem("cinewiki_favs")) || []; } catch { return []; } }
+  function saveFavs() { try { localStorage.setItem("cinewiki_favs", JSON.stringify(favs)); } catch {} }
+  const isFav = (it) => favs.some(f => f.id === it.id);
+  function toggleFav(it) {
+    if (isFav(it)) { favs = favs.filter(f => f.id !== it.id); toast("Favorilerden çıkarıldı"); }
+    else { favs.unshift({ ...it, type: it.type || state.view }); toast("Favorilere eklendi ❤"); }
+    saveFavs(); updateFavCount();
+    if (state.view === "fav") renderList(); else refreshFavButtons();
+  }
+  function updateFavCount() { $("favCount").textContent = favs.length; }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  // ---------- Vikipedi API (ücretsiz, key yok) ----------
+  async function wikiSearch(text, offset) {
+    const params = new URLSearchParams({
+      action:"query", format:"json", origin:"*",
+      generator:"search", gsrsearch:text, gsrlimit:String(PAGE), gsroffset:String(offset), gsrnamespace:"0",
+      prop:"pageimages|extracts|info", piprop:"thumbnail", pithumbsize:"500",
+      exintro:"1", explaintext:"1", exchars:"900", exlimit:"max", inprop:"url"
+    });
+    const r = await fetch("https://tr.wikipedia.org/w/api.php?" + params);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    const pages = data.query ? Object.values(data.query.pages) : [];
+    pages.sort((a, b) => a.index - b.index);
+    return {
+      items: pages.map(p => {
+        const text = p.extract || "";
+        const y = text.match(/\b(19|20)\d{2}\b/);
+        return { id:p.pageid, title:p.title, year:y ? y[0] : "", image:p.thumbnail ? p.thumbnail.source : NO_IMG,
+                 hasImage:!!p.thumbnail, summary:text, url:p.fullurl };
+      }),
+      more: data.continue ? data.continue.gsroffset : null
+    };
+  }
+
+  function buildQuery() {
+    const kind = state.view === "film" ? "film" : "dizi";
+    const g = GENRES[state.genre];
+    if (state.query) return state.query + " " + kind;
+    if (g.term) return g.term + (kind === "film" ? " filmi" : " dizisi");
+    return kind === "film" ? "Amerikan filmi yapımı sinema filmi" : "televizyon dizisi yapımı dizi";
+  }
+
+  // ---------- Yükleme ----------
+  async function load(reset) {
+    if (state.view === "fav") { renderList(); return; }
+    if (state.loading && !reset) return;
+    const token = ++state.token;
+    state.loading = true;
+    if (reset) { state.items = []; state.offset = 0; showSkeleton(); moreBtn.hidden = true; heroSlot.replaceChildren(); }
+    else { moreBtn.disabled = true; moreBtn.textContent = "Yükleniyor..."; }
+    try {
+      const res = await wikiSearch(buildQuery(), state.offset);
+      if (token !== state.token) return;
+      const seen = new Set(state.items.map(i => i.id));
+      const fresh = res.items.filter(i => !seen.has(i.id)).map(i => ({ ...i, type:state.view }));
+      state.items = state.items.concat(fresh.sort((a, b) => Number(b.hasImage) - Number(a.hasImage)));
+      state.offset = res.more || 0;
+      state.hasMore = res.more !== null;
+      renderList();
+      if (reset) renderHero();
+    } catch (err) {
+      if (token !== state.token) return;
+      console.error(err);
+      showError();
+    } finally {
+      if (token === state.token) { state.loading = false; moreBtn.disabled = false; moreBtn.textContent = "Daha fazla yükle"; }
+    }
+  }
+
+  // ---------- Çizim ----------
+  function showSkeleton() {
+    results.replaceChildren();
+    statusEl.textContent = "Yükleniyor...";
+    for (let i = 0; i < 12; i++) {
+      const s = el("div", "skel");
+      s.append(el("div", "p"), el("div", "l"), el("div", "l s"));
+      results.append(s);
+    }
+  }
+  function showError() {
+    results.replaceChildren();
+    statusEl.textContent = "";
+    const box = el("div", "empty");
+    box.append(el("div", null, "Veriler alınamadı. İnternet bağlantını kontrol edip tekrar dene."));
+    const b = el("button", "btn primary", "Tekrar dene");
+    b.addEventListener("click", () => load(true));
+    box.append(b);
+    results.append(box);
+  }
+
+  function sortedItems() {
+    const list = state.view === "fav" ? favs.slice() : state.items.slice();
+    const mode = $("sort").value;
+    if (mode === "az") list.sort((a, b) => a.title.localeCompare(b.title, "tr"));
+    if (mode === "za") list.sort((a, b) => b.title.localeCompare(a.title, "tr"));
+    return list;
+  }
+
+  function renderList() {
+    const list = sortedItems();
+    results.replaceChildren();
+    if (!list.length) {
+      const box = el("div", "empty");
+      box.append(el("div", null, state.view === "fav" ? "Henüz favorin yok. Kartlardaki ♡ simgesine tıklayarak ekleyebilirsin." : "Sonuç bulunamadı. Başka bir arama dene."));
+      results.append(box);
+      statusEl.textContent = "";
+      moreBtn.hidden = true;
+      return;
+    }
+    list.forEach(it => results.append(makeCard(it)));
+    statusEl.textContent = list.length + " sonuç";
+    moreBtn.hidden = state.view === "fav" || !state.hasMore;
+  }
+
+  function makeCard(it) {
+    const card = el("div", "card");
+    card.tabIndex = 0; card.setAttribute("role", "button"); card.setAttribute("aria-label", it.title + " detayları");
+    const img = el("img"); img.src = it.image; img.alt = it.title; img.loading = "lazy";
+    img.addEventListener("error", () => { img.src = NO_IMG; });
+    const info = el("div", "info");
+    info.append(el("div", "title", it.title), el("div", "meta", (it.type === "film" ? "Film" : "Dizi") + (it.year ? " • " + it.year : "")));
+    const fav = el("button", "fav-btn" + (isFav(it) ? " on" : ""), isFav(it) ? "♥" : "♡");
+    fav.dataset.id = it.id; fav.setAttribute("aria-label", "Favorilere ekle / çıkar");
+    fav.addEventListener("click", (e) => { e.stopPropagation(); toggleFav(it); });
+    card.append(img, info, fav);
+    card.addEventListener("click", () => openModal(it));
+    card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openModal(it); } });
+    return card;
+  }
+
+  function refreshFavButtons() {
+    document.querySelectorAll(".fav-btn").forEach(b => {
+      const on = favs.some(f => String(f.id) === b.dataset.id);
+      b.classList.toggle("on", on); b.textContent = on ? "♥" : "♡";
+    });
+    const mf = document.getElementById("modalFav");
+    if (mf && mf._item) { const on = isFav(mf._item); mf.textContent = on ? "♥ Favorilerde" : "♡ Favorilere ekle"; }
+  }
+
+  function renderHero() {
+    heroSlot.replaceChildren();
+    if (state.view === "fav" || state.query) return;
+    const pick = state.items.find(i => i.hasImage && i.summary.length > 120);
+    if (!pick) return;
+    const hero = el("div", "hero");
+    const text = el("div", "hero-text");
+    text.append(el("span", "hero-tag", state.view === "film" ? "Öne çıkan film" : "Öne çıkan dizi"),
+                el("h2", null, pick.title), el("p", null, pick.summary));
+    const act = el("div", "hero-actions");
+    const d = el("button", "btn primary", "Detayları gör"); d.addEventListener("click", () => openModal(pick));
+    const f = el("button", "btn ghost", isFav(pick) ? "♥ Favorilerde" : "♡ Favorilere ekle");
+    f.addEventListener("click", () => { toggleFav(pick); f.textContent = isFav(pick) ? "♥ Favorilerde" : "♡ Favorilere ekle"; });
+    act.append(d, f); text.append(act);
+    const img = el("div", "hero-img"); img.style.backgroundImage = 'url("' + pick.image + '")';
+    hero.append(text, img);
+    heroSlot.append(hero);
+  }
+
+  function renderChips() {
+    const box = $("chips"); box.replaceChildren();
+    GENRES.forEach((g, i) => {
+      const c = el("button", "chip" + (i === state.genre && !state.query ? " active" : ""), g.label);
+      c.addEventListener("click", () => { state.genre = i; state.query = ""; $("q").value = ""; renderChips(); updateTitle(); load(true); });
+      box.append(c);
+    });
+  }
+
+  function updateTitle() {
+    const kind = state.view === "film" ? "Filmler" : "Diziler";
+    let t;
+    if (state.view === "fav") t = "Favorilerim";
+    else if (state.query) t = "“" + state.query + "” için sonuçlar";
+    else t = (GENRES[state.genre].term ? GENRES[state.genre].label + " " : "Popüler ") + kind;
+    $("sectionTitle").textContent = t;
+  }
+
+  // ---------- Modal ----------
+  let lastFocus = null;
+  function openModal(it) {
+    lastFocus = document.activeElement;
+    modal.replaceChildren();
+    const close = el("button", "close", "×"); close.setAttribute("aria-label", "Kapat"); close.addEventListener("click", closeModal);
+    const img = el("img"); img.src = it.image; img.alt = it.title;
+    const body = el("div");
+    body.append(el("h2", null, it.title),
+      Object.assign(el("span", "badge", it.type === "film" ? "Film" : "Dizi")),
+      ...(it.year ? [el("span", "badge", "≈ " + it.year)] : []),
+      el("span", "badge", "Vikipedi"),
+      el("p", null, it.summary || "Açıklama bulunamadı."));
+    const act = el("div", "modal-actions");
+    const fav = el("button", "btn primary"); fav.id = "modalFav"; fav._item = it;
+    fav.textContent = isFav(it) ? "♥ Favorilerde" : "♡ Favorilere ekle";
+    fav.addEventListener("click", () => toggleFav(it));
+    const link = el("a", "btn ghost", "Vikipedi'de oku →"); link.href = it.url; link.target = "_blank"; link.rel = "noopener";
+    act.append(fav, link); body.append(act);
+    modal.append(close, img, body);
+    overlay.classList.add("open"); document.body.style.overflow = "hidden";
+    close.focus();
+  }
+  function closeModal() {
+    overlay.classList.remove("open"); document.body.style.overflow = "";
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay.classList.contains("open")) closeModal(); });
+
+  // ---------- Olaylar ----------
+  document.querySelectorAll(".menu button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".menu button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.view = btn.dataset.view; state.query = ""; state.genre = 0; $("q").value = "";
+      const isFavView = state.view === "fav";
+      $("chips").style.display = isFavView ? "none" : "";
+      renderChips(); updateTitle();
+      if (isFavView) { heroSlot.replaceChildren(); renderList(); } else load(true);
+    });
+  });
+
+  function runSearch() {
+    const v = $("q").value.trim();
+    if (state.view === "fav") {
+      // Favorilerde yazarken değil, kategoriye dönüp ara
+      document.querySelector('.menu button[data-view="' + "dizi" + '"]').click();
+    }
+    state.query = v; state.genre = 0; renderChips(); updateTitle(); load(true);
+  }
+  $("searchForm").addEventListener("submit", (e) => { e.preventDefault(); runSearch(); });
+  let debounce;
+  $("q").addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => { if (state.view !== "fav" && $("q").value.trim().length >= 3) runSearch(); }, 600);
+  });
+  $("sort").addEventListener("change", renderList);
+  moreBtn.addEventListener("click", () => load(false));
+
+  // ---------- Başlat ----------
+  updateFavCount(); renderChips(); updateTitle(); load(true);
+})();
+</script>
+</body>
+</html>
